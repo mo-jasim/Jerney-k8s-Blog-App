@@ -1,0 +1,40 @@
+# DB Service
+kind: Service
+apiVersion: v1
+metadata: 
+  name: db
+  namespace: jerney
+spec:
+  selector:
+    app: postgres
+  ports: 
+    - port: 5432
+---
+
+# Backend Service
+kind: Service
+apiVersion: v1
+metadata: 
+  name: jerney-backend
+  namespace: jerney
+spec:
+  selector:
+    app: backend
+  ports: 
+    - port: 5000
+---
+
+# Frontend Service
+kind: Service
+apiVersion: v1
+metadata: 
+  name: jerney-deployment
+  namespace: jerney
+spec:
+  type: NodePort
+  selector:
+    app: jerney
+  ports: 
+    - port: 80
+      targetPort: 80
+      nodePort: 30000

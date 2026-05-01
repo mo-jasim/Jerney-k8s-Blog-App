@@ -1,0 +1,27 @@
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: jerney-deployment
+  namespace: jerney
+  labels:
+    app: jerney
+  
+spec:
+  replicas: 1
+  selector: 
+    matchLabels:
+      app: jerney
+
+  template:
+    metadata:
+      labels:
+        app: jerney
+
+    spec:
+      containers:
+        - name: jerney
+          image: jerney-frontend:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 80

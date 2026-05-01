@@ -1,180 +1,191 @@
-# 🛤️ Jerney — Blog Platform
+# Jerney - Kubernetes DevOps Project
 
-A Gen-Z vibe blog platform built with a 3-tier architecture — React frontend, Node.js backend, and PostgreSQL database.
+Jerney is a 3-tier blog application deployed on Kubernetes.
 
-![Tech Stack](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react)
-![Tech Stack](https://img.shields.io/badge/Node.js-20-339933?style=flat-square&logo=node.js)
-![Tech Stack](https://img.shields.io/badge/PostgreSQL-16-4169E1?style=flat-square&logo=postgresql)
+It has:
+- Frontend: React app served by Nginx
+- Backend: Node.js + Express API
+- Database: PostgreSQL
 
----
+This project shows how I built and deployed the full stack on Amazon EKS, while managing cloud infrastructure with Terraform.
 
-> [!IMPORTANT]
-> **Looking for the full DevSecOps implementation?**
-> Switch to the [`devops`](../../tree/devops) branch for Docker, Kubernetes (EKS Auto Mode), Terraform, CI/CD with GitHub Actions, container security scanning, and more.
->
-> ```bash
-> git checkout devops
-> ```
+## Project Goal
 
----
+The main goal of this project is to show practical DevOps skills:
+- Containerizing each service
+- Running multi-service workloads on Kubernetes
+- Managing secrets and config properly
+- Using persistent storage for database data
+- Building cloud infrastructure as code (Terraform)
+- Deploying the application on EKS
 
-## ✨ Features
+## High-Level Architecture
 
-- 📝 Create blog posts with emoji vibes
-- ✏️ Edit your existing posts
-- 🗑️ Delete posts you're not feeling anymore
-- 💬 Comment on posts
-- 🎨 Gen-Z dark UI with glassmorphism and gradients
+Client -> Frontend Service (Nginx/React) -> Backend Service (Express API) -> DB Service (PostgreSQL)
 
-## 🏗️ Architecture
+Inside Kubernetes:
+- All workloads run in the `jerney` namespace
+- Each tier has its own Deployment and Service
+- Backend and DB use internal ClusterIP networking
+- Frontend is exposed through a NodePort
 
-```
-┌──────────────┐     ┌──────────────┐     ┌──────────────┐
-│   Frontend   │────▶│   Backend    │────▶│  PostgreSQL   │
-│   (React +   │◀────│  (Node.js +  │◀────│              │
-│    Nginx)    │     │   Express)   │     │              │
-│   Port 80    │     │  Port 5000   │     │  Port 5432   │
-└──────────────┘     └──────────────┘     └──────────────┘
-```
+## Services and Responsibilities
 
-## 📁 Project Structure
+### 1) Frontend Service
 
-```
-Jerney/
-├── frontend/                # React (Vite) frontend
-│   ├── src/                 # React components & pages
-│   ├── nginx.conf           # Nginx config for serving the app
-│   └── package.json
-├── backend/                 # Node.js Express API
-│   ├── src/                 # Routes, DB connection
-│   └── package.json
-├── deploy/                  # EC2 deployment scripts
-│   ├── setup.sh             # One-click EC2 setup script
-│   └── jerney-nginx.conf    # Nginx reverse proxy config
-└── README.md
-```
+Resource:
+- Service name: `jerney-deployment`
+- Type: `NodePort`
+- Port: `80` (NodePort `30000`)
 
----
+Responsibility:
+- Serves the React UI to users
+- Proxies all `/api/*` requests to the backend service
+- Acts as the entry point to the application
 
-## 🚀 Deploy on AWS EC2
+How it works:
+- User opens the frontend URL
+- Nginx serves static UI files
+- For API calls, Nginx forwards traffic to `jerney-backend:5000`
 
-### Prerequisites
+### 2) Backend Service
 
-- An AWS EC2 instance running **Ubuntu 22.04+**
-- Security Group allowing inbound traffic on ports **22** (SSH) and **80** (HTTP)
-- SSH access to the instance
+Resource:
+- Service name: `jerney-backend`
+- Type: internal ClusterIP
+- Port: `5000`
 
-### Step 1: Transfer the Code to EC2
+Responsibility:
+- Handles all blog APIs (posts and comments)
+- Validates requests and runs business logic
+- Connects to PostgreSQL using environment variables from ConfigMap/Secret
 
-```bash
-# From your local machine
-scp -r -i your-key.pem ./Jerney ubuntu@<EC2_PUBLIC_IP>:~/Jerney
-```
+How it works:
+- Receives API requests from frontend
+- Reads/writes post and comment data in database
+- Returns JSON responses to frontend
 
-### Step 2: SSH into the Instance
+### 3) Database Service
 
-```bash
-ssh -i your-key.pem ubuntu@<EC2_PUBLIC_IP>
-```
+Resource:
+- Service name: `db`
+- Type: internal ClusterIP
+- Port: `5432`
 
-### Step 3: Run the Setup Script
+Responsibility:
+- Stores application data (posts, comments)
+- Provides persistent storage through PVC
 
-The `deploy/setup.sh` script installs everything and configures the app automatically:
+How it works:
+- Only backend connects to it
+- PostgreSQL data is mounted on persistent volume
+- Data survives pod restarts
 
-```bash
-cd ~/Jerney
-chmod +x deploy/setup.sh
-./deploy/setup.sh
-```
+## Kubernetes Infrastructure Components
 
-This script will:
-1. Update system packages
-2. Install **Node.js 20.x**, **PostgreSQL 16**, **Nginx**, and **PM2**
-3. Create the database and user
-4. Install backend dependencies
-5. Build the React frontend
-6. Configure Nginx as a reverse proxy
-7. Start the backend with PM2 (auto-restarts on crash/reboot)
+### Namespace
+- `jerney` namespace isolates all project resources.
 
-### Step 4: Access the App
+### Deployments
+- `jerney-deployment`: runs frontend container
+- `backend-deployment`: runs backend container
+- `postgres-deployment`: runs PostgreSQL container
 
-Open your browser and go to:
+### Config and Secrets
+- ConfigMap (`jerney-configmap`) stores non-sensitive values like ports
+- Secret (`jerney-secrets`) stores DB credentials and DB connection settings
 
-```
-http://<EC2_PUBLIC_IP>
-```
+### Storage
+- PersistentVolume (`jerney-pv`)
+- PersistentVolumeClaim (`jerney-pvc`)
 
-### Useful Commands
+These keep database data safe beyond pod lifecycle.
 
-```bash
-pm2 status                          # Check backend status
-pm2 logs                            # View backend logs
-pm2 restart all                     # Restart backend
-sudo systemctl restart nginx        # Restart Nginx
-sudo -u postgres psql -d jerney_db  # Connect to database
-```
+## Service Communication Flow
 
----
+1. User accesses frontend through NodePort.
+2. Frontend serves UI and sends API calls to `/api`.
+3. Nginx in frontend forwards `/api` traffic to backend service (`jerney-backend`).
+4. Backend processes request and queries database via `db` service.
+5. Database returns data to backend.
+6. Backend sends response to frontend.
+7. Frontend shows result to user.
 
-## 🧑‍💻 Local Development (Without Docker)
+## How I Built This Project
 
-### Prerequisites
+1. Built frontend and backend as separate Docker images.
+2. Kept PostgreSQL as a dedicated data tier.
+3. Defined Kubernetes resources for namespace, deployments, services, secrets, configmap, and storage.
+4. Connected services using Kubernetes DNS names (`jerney-backend`, `db`).
+5. Added persistent volume claim for database durability.
+6. Added local `kind` setup for local Kubernetes testing.
+7. Used Terraform to provision AWS networking and EKS cluster.
+8. Applied Kubernetes manifests to run the app on EKS.
 
-- Node.js 20+
-- PostgreSQL 16+
+## Terraform-Managed AWS Infrastructure
 
-### Backend
+Terraform code creates:
+- VPC with public and private subnets
+- NAT gateway for private subnet egress
+- EKS cluster (Auto Mode)
+- Cluster logging and encryption settings
+- Required subnet tags for Kubernetes load balancing
 
-```bash
-cd backend
-npm install
+This gives a repeatable and version-controlled cloud setup.
 
-# Create a .env file (or export these variables)
-export DB_HOST=localhost
-export DB_PORT=5432
-export DB_USER=jerney_user
-export DB_PASSWORD=jerney_pass_2026
-export DB_NAME=jerney_db
-export PORT=5000
+## Deployment Steps (EKS)
 
-npm start
-```
+### 1) Provision Infrastructure
 
-### Frontend
+From `terraform/`:
 
 ```bash
-cd frontend
-npm install
-npm run dev
+terraform init
+terraform plan
+terraform apply
 ```
 
-The Vite dev server starts on `http://localhost:3000` and proxies `/api` requests to the backend at `http://localhost:5000`.
+### 2) Configure kubectl
 
----
+```bash
+aws eks update-kubeconfig --region ap-south-1 --name jerney-eks
+```
 
-## 📡 API Endpoints
+### 3) Deploy Kubernetes Resources
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/health` | Health check |
-| GET | `/api/posts` | Get all posts |
-| GET | `/api/posts/:id` | Get single post with comments |
-| POST | `/api/posts` | Create a new post |
-| PUT | `/api/posts/:id` | Update a post |
-| DELETE | `/api/posts/:id` | Delete a post |
-| GET | `/api/comments/post/:postId` | Get comments for a post |
-| POST | `/api/comments` | Create a comment |
-| DELETE | `/api/comments/:id` | Delete a comment |
+From project root:
 
----
+```bash
+kubectl apply -f k8s/namespace.yml
+kubectl apply -f k8s/secrets.yml
+kubectl apply -f k8s/configmap.yml
+kubectl apply -f k8s/pv.yml
+kubectl apply -f k8s/pvc.yml
+kubectl apply -f k8s/postgres-deployment.yml
+kubectl apply -f k8s/backend-deployment.yml
+kubectl apply -f k8s/frontend-deployment.yml
+kubectl apply -f k8s/services.yml
+```
 
-## 🌿 Branch Strategy
+### 4) Verify
 
-| Branch | Purpose |
-|--------|---------|
-| `main` | Source code + EC2 bare-metal deployment |
-| `devops` | Full DevSecOps — Docker, Kubernetes (EKS), Terraform, CI/CD pipeline, security scanning |
+```bash
+kubectl get pods -n jerney
+kubectl get svc -n jerney
+kubectl get pvc -n jerney
+```
 
----
+## Key DevOps Highlights for Recruiters
 
-Built with 💜 by the Jerney team. No cap, this blog platform hits different. 🛤️
+- End-to-end 3-tier architecture deployment on Kubernetes
+- Infrastructure as Code with Terraform for AWS + EKS
+- Clear service boundaries and internal service communication
+- Secure config handling with Secrets and ConfigMaps
+- Persistent storage setup for database reliability
+- Containerized workloads with clean separation of concerns
+
+## Notes
+
+- Current Kubernetes manifests expose frontend using NodePort.
+- For production internet exposure, an Ingress or LoadBalancer service is recommended.
+- Image names in manifests currently use local tags (`latest`); for shared environments, use a registry (for example, ECR).
